@@ -65,14 +65,19 @@ struct NotchView: View {
 
     @ViewBuilder private var collapsed: some View {
         if let s = store.current {
-            HStack {
+            // Content lives only in the two side areas; the middle is the physical notch.
+            let side = NotchWindowController.sideExtension
+            HStack(spacing: 0) {
                 StatusDot(state: s.state).id(s.state)
-                Spacer()
+                    .frame(width: side, alignment: .center)
+                Spacer(minLength: 0).frame(width: ui.geometry.notchWidth)
                 Text(store.sessions.count > 1 ? "\(store.currentIndex + 1)/\(store.sessions.count)" : s.state.label)
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(.white.opacity(0.8))
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .padding(.horizontal, 8)
+                    .frame(width: side, alignment: .center)
             }
-            .padding(.horizontal, 18)
         }
     }
 

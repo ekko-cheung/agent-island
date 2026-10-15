@@ -17,7 +17,7 @@ final class NotchPanel: NSPanel {
 @MainActor
 final class NotchWindowController {
     static let expandedSize = CGSize(width: 440, height: 190)
-    static let sideExtension: CGFloat = 64
+    static let sideExtension: CGFloat = 76
 
     private let store: SessionStore
     private let ui = NotchUIState()
