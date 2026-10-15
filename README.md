@@ -4,9 +4,9 @@
 
 ## 运行
     scripts/bundle.sh && open build/AgentIsland.app     # 或 swift build 后直接运行二进制
-    scripts/install-claude-hooks.sh                      # 接入 Claude Code（修改 ~/.claude/settings.json，已备份）
+菜单栏图标 → Settings… 可一键设置/移除 Claude hooks（修改 ~/.claude/settings.json，已备份）、修改监听端口（重启后生效）。
 
-## 接口（127.0.0.1:47800，可用 AGENT_ISLAND_PORT 给 hook 指定端口）
+## 接口（127.0.0.1:47800，可在设置中修改）
 - `POST /v1/events` — `{"agent","session_id","title","state","message","cwd","pid"}`；
   state ∈ running | waiting | idle | done | error | ended（ended 即移除）
 - `GET /v1/sessions` · `DELETE /v1/sessions/{id}` · `GET /health`

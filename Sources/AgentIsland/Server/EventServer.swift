@@ -7,7 +7,7 @@ final class EventServer: @unchecked Sendable {
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "agent-island.server")
 
-    init(port: UInt16 = 47800, store: SessionStore) {
+    init(port: UInt16 = AppSettings.port, store: SessionStore) {
         self.port = port
         self.store = store
     }
