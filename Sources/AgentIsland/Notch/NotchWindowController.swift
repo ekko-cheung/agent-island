@@ -63,6 +63,7 @@ final class NotchWindowController {
 
     private func setExpanded(_ v: Bool) {
         collapseTask?.cancel()
+        if v && store.sessions.isEmpty { return }  // nothing to show: stay collapsed
         if v {
             ui.expanded = true
             applyFrame()
@@ -89,6 +90,7 @@ final class NotchWindowController {
                     last = store.sessions.isEmpty
                     if !ui.expanded { applyFrame() }
                 }
+                if store.sessions.isEmpty && ui.expanded { setExpanded(false) }
             }
         }
     }
