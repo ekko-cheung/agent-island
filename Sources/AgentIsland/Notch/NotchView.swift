@@ -25,11 +25,12 @@ extension AgentState {
 
 struct StatusDot: View {
     let state: AgentState
+    var diameter: CGFloat = 9
     @State private var pulse = false
     var body: some View {
         Circle()
             .fill(state.color)
-            .frame(width: 9, height: 9)
+            .frame(width: diameter, height: diameter)
             .opacity(state == .running || state == .waiting ? (pulse ? 0.35 : 1) : 1)
             .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: pulse)
             .onAppear { pulse = true }
@@ -68,7 +69,7 @@ struct NotchView: View {
             // Content lives only in the two side areas; the middle is the physical notch.
             let side = NotchWindowController.sideExtension
             HStack(spacing: 0) {
-                StatusDot(state: s.state).id(s.state)
+                AgentBadge(agent: s.agent, state: s.state)
                     .frame(width: side, alignment: .center)
                 Spacer(minLength: 0).frame(width: ui.geometry.notchWidth)
                 Text(store.sessions.count > 1 ? "\(store.currentIndex + 1)/\(store.sessions.count)" : s.state.label)
@@ -86,7 +87,7 @@ struct NotchView: View {
             Spacer().frame(height: ui.geometry.notchHeight)
             if let s = store.current {
                 HStack(spacing: 8) {
-                    StatusDot(state: s.state).id(s.state)
+                    AgentBadge(agent: s.agent, state: s.state, size: 18)
                     Text(s.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                     Text(s.agent).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
                     Spacer()
@@ -100,7 +101,7 @@ struct NotchView: View {
                         ForEach(store.sessions) { t in
                             Button { store.select(t.id) } label: {
                                 HStack(spacing: 5) {
-                                    Circle().fill(t.state.color).frame(width: 6, height: 6)
+                                    AgentBadge(agent: t.agent, state: t.state, size: 12)
                                     Text(t.title).font(.system(size: 11)).lineLimit(1)
                                 }
                                 .padding(.horizontal, 9).padding(.vertical, 4)
