@@ -6,7 +6,7 @@ struct SettingsView: View {
     let store: SessionStore
 
     @State private var portText = String(AppSettings.port)
-    @State private var installed = ClaudeHookInstaller.isInstalled()
+    @State private var installed = Self.status()
     @State private var error: String?
     @State private var autoSwitch = AppSettings.autoSwitchOnWaiting
 
@@ -17,20 +17,23 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Claude Code") {
-                HStack {
-                    Image(systemName: installed ? "checkmark.circle.fill" : "circle.dashed")
-                        .foregroundStyle(installed ? .green : .secondary)
-                    Text(installed ? "Hooks 已安装" : "Hooks 未安装")
-                    Spacer()
-                    if installed {
-                        Button("移除") { run { try ClaudeHookInstaller.uninstall() } }
-                    } else {
-                        Button("一键设置") { run { try ClaudeHookInstaller.install() } }
-                            .buttonStyle(.borderedProminent)
+            Section("Agent 接入") {
+                ForEach(AgentHookInstaller.Target.allCases, id: \.name) { t in
+                    HStack {
+                        AgentIcon(agent: t.name, size: 16)
+                        Image(systemName: installed[t.name] == true ? "checkmark.circle.fill" : "circle.dashed")
+                            .foregroundStyle(installed[t.name] == true ? .green : .secondary)
+                        Text("\(t.title)：\(installed[t.name] == true ? "Hooks 已安装" : "Hooks 未安装")")
+                        Spacer()
+                        if installed[t.name] == true {
+                            Button("移除") { run { try AgentHookInstaller.uninstall(t) } }
+                        } else {
+                            Button("一键设置") { run { try AgentHookInstaller.install(t) } }
+                                .buttonStyle(.borderedProminent)
+                        }
                     }
                 }
-                Text("修改 ~/.claude/settings.json（修改前自动备份）。已运行的 Claude 会话需重启后生效。")
+                Text("分别修改 ~/.claude/settings.json 和 ~/.codex/hooks.json（修改前自动备份）。已运行的会话需重启后生效。")
                     .font(.caption).foregroundStyle(.secondary)
                 if let error { Text(error).font(.caption).foregroundStyle(.red) }
             }
@@ -64,12 +67,16 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 440)
         .fixedSize(horizontal: false, vertical: true)
-        .onAppear { installed = ClaudeHookInstaller.isInstalled() }
+        .onAppear { installed = Self.status() }
+    }
+
+    private static func status() -> [String: Bool] {
+        Dictionary(uniqueKeysWithValues: AgentHookInstaller.Target.allCases.map { ($0.name, AgentHookInstaller.isInstalled($0)) })
     }
 
     private func run(_ op: () throws -> Void) {
         do { try op(); error = nil } catch { self.error = error.localizedDescription }
-        installed = ClaudeHookInstaller.isInstalled()
+        installed = Self.status()
     }
 
     private func savePort() {

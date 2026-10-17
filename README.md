@@ -4,7 +4,7 @@
 
 ## 运行
     scripts/bundle.sh && open build/AgentIsland.app     # 或 swift build 后直接运行二进制
-菜单栏图标 → Settings… 可一键设置/移除 Claude hooks（修改 ~/.claude/settings.json，已备份）、修改监听端口（重启后生效）。
+菜单栏图标 → Settings… 可一键设置/移除 Claude Code 与 Codex 的 hooks（分别修改 ~/.claude/settings.json 和 ~/.codex/hooks.json，已备份）、修改监听端口（重启后生效）。
 
 ## 接口（127.0.0.1:47800，可在设置中修改）
 - `POST /v1/events` — `{"agent","session_id","title","state","message","cwd","pid"}`；
