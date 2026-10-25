@@ -126,7 +126,8 @@ final class EventServer: @unchecked Sendable {
                                       questions: questions, respond: reply)
         let cwd = obj["cwd"] as? String
         let title = (obj["title"] as? String) ?? cwd.map { ($0 as NSString).lastPathComponent }
-        Task { @MainActor in self.store.addPrompt(prompt, cwd: cwd, title: title) }
+        let pid = (obj["pid"] as? Int).map { Int32($0) }
+        Task { @MainActor in self.store.addPrompt(prompt, cwd: cwd, title: title, pid: pid) }
 
         // Agent gave up (user answered in the terminal, hook killed): remove the prompt from the island.
         let gone: @Sendable () -> Void = { [weak self] in Task { @MainActor in self?.store.dropPrompt(id) } }

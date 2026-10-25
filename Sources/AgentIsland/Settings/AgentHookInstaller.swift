@@ -35,6 +35,13 @@ enum AgentHookInstaller {
     static let scriptName = "claude-hook.sh"
     static var scriptURL: URL { AppSettings.supportDir.appendingPathComponent(scriptName) }
 
+    /// Keep an already-installed script in sync with this app version (hook configs need no change).
+    static func refreshScriptIfPresent() {
+        guard FileManager.default.fileExists(atPath: scriptURL.path) else { return }
+        try? script.write(to: scriptURL, atomically: true, encoding: .utf8)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
+    }
+
     struct Failure: LocalizedError { let errorDescription: String? }
 
     private static func isOurs(_ h: [String: Any]) -> Bool {
@@ -150,6 +157,24 @@ enum AgentHookInstaller {
         except Exception:
             return "47800"
 
+    def agent_pid():
+        # Nearest ancestor that is the agent itself, so the island can drop the session when it dies
+        # even if the SessionEnd hook never gets to run (e.g. /exit kills hooks quickly).
+        import subprocess
+        pid = os.getppid()
+        for _ in range(8):
+            try:
+                ppid, comm = subprocess.check_output(["/bin/ps", "-o", "ppid=,comm=", "-p", str(pid)],
+                                                     text=True, timeout=1).strip().split(None, 1)
+            except Exception:
+                return None
+            if agent in os.path.basename(comm).lower():
+                return pid
+            pid = int(ppid)
+            if pid <= 1:
+                break
+        return None
+
     def post(path, body, timeout):
         req = urllib.request.Request("http://127.0.0.1:%s%s" % (port(), path),
                                      data=json.dumps(body).encode(), method="POST")
@@ -168,11 +193,12 @@ enum AgentHookInstaller {
     ti = d.get("tool_input") or {}
     target = ti.get("file_path") or ti.get("command") or ti.get("pattern") or ti.get("url") or ""
     title = os.path.basename(cwd) or agent
+    pid = agent_pid()
 
     try:
         if ask:
             res = post("/v1/permissions", {"agent": agent, "session_id": sid, "cwd": cwd, "title": title,
-                                           "tool_name": tool, "tool_input": ti}, 115)
+                                           "tool_name": tool, "tool_input": ti, "pid": pid}, 115)
             dec = res.get("decision")
             if dec == "allow":
                 out = {"behavior": "allow"}
@@ -195,7 +221,7 @@ enum AgentHookInstaller {
             }.get(ev, (None, None))
             if state:
                 post("/v1/events", {"agent": agent, "session_id": sid, "title": title, "cwd": cwd,
-                                    "state": state, "message": msg}, 1)
+                                    "state": state, "message": msg, "pid": pid}, 1)
     except Exception:
         pass
     sys.exit(0)

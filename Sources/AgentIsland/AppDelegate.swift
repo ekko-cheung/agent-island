@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var settingsWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        AgentHookInstaller.refreshScriptIfPresent()
         store.autoSwitchOnWaiting = AppSettings.autoSwitchOnWaiting
         notch = NotchWindowController(store: store)
         let s = EventServer(store: store)

@@ -72,9 +72,9 @@ final class SessionStore {
 
     // MARK: Prompts
 
-    func addPrompt(_ p: PermissionPrompt, cwd: String?, title: String?) {
+    func addPrompt(_ p: PermissionPrompt, cwd: String?, title: String?, pid: Int32?) {
         apply(IncomingEvent(agent: p.agent, session_id: p.sessionID, title: title, state: .waiting,
-                            message: p.summary, cwd: cwd, pid: nil))
+                            message: p.summary, cwd: cwd, pid: pid))
         prompts.append(p)
         selectedID = p.sessionID  // a blocked agent always takes the display
     }
