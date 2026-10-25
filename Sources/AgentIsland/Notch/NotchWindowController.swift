@@ -16,7 +16,7 @@ final class NotchPanel: NSPanel {
 
 @MainActor
 final class NotchWindowController {
-    static let expandedSize = CGSize(width: 440, height: 190)
+    static let expandedSize = CGSize(width: 440, height: 210)
     static let sideExtension: CGFloat = 76
 
     private let store: SessionStore
@@ -61,21 +61,34 @@ final class NotchWindowController {
         panel.setFrame(ui.geometry.frame(width: s.width, height: s.height), display: true)
     }
 
+    private var hovering = false
+    private var collapsing = false
+
     private func setExpanded(_ v: Bool) {
+        hovering = v
+        v ? expand() : scheduleCollapse()
+    }
+
+    private func expand() {
         collapseTask?.cancel()
-        if v && store.sessions.isEmpty { return }  // nothing to show: stay collapsed
-        if v {
-            ui.expanded = true
+        collapsing = false
+        guard !store.sessions.isEmpty else { return }  // nothing to show: stay collapsed
+        ui.expanded = true
+        applyFrame()
+    }
+
+    private func scheduleCollapse() {
+        guard ui.expanded, !collapsing else { return }
+        collapsing = true
+        collapseTask = Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            if hovering && !store.sessions.isEmpty || store.currentPrompt != nil { collapsing = false; return }
+            ui.expanded = false
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
             applyFrame()
-        } else {
-            collapseTask = Task {
-                try? await Task.sleep(for: .milliseconds(250))
-                guard !Task.isCancelled else { return }
-                ui.expanded = false
-                try? await Task.sleep(for: .milliseconds(300))
-                guard !Task.isCancelled else { return }
-                applyFrame()
-            }
+            collapsing = false
         }
     }
 
@@ -83,14 +96,20 @@ final class NotchWindowController {
     private func startTracking() {
         Task { @MainActor in
             var last = store.sessions.isEmpty
+            var tick = 0
             while true {
-                try? await Task.sleep(for: .milliseconds(300))
-                store.prune()
+                try? await Task.sleep(for: .milliseconds(150))
+                tick += 1
+                if tick % 13 == 0 { store.prune() }
                 if store.sessions.isEmpty != last {
                     last = store.sessions.isEmpty
                     if !ui.expanded { applyFrame() }
                 }
-                if store.sessions.isEmpty && ui.expanded { setExpanded(false) }
+                if store.currentPrompt != nil {
+                    if !ui.expanded { expand() }  // a blocked agent needs an answer: open by itself
+                } else if ui.expanded && (store.sessions.isEmpty || !hovering) {
+                    scheduleCollapse()
+                }
             }
         }
     }

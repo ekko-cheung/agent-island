@@ -9,6 +9,7 @@
 ## 接口（127.0.0.1:47800，可在设置中修改）
 - `POST /v1/events` — `{"agent","session_id","title","state","message","cwd","pid"}`；
   state ∈ running | waiting | idle | done | error | ended（ended 即移除）
+- `POST /v1/permissions` — 长轮询：`{"agent","session_id","tool_name","tool_input"}`，阻塞直到用户在刘海里点击，返回 `{"decision":"allow|deny|ask","updated_input":{…}}`（`ask` = 交还给 agent 自己的终端提示；110 秒无人处理也返回 `ask`；连接断开则自动撤销）
 - `GET /v1/sessions` · `DELETE /v1/sessions/{id}` · `GET /health`
 
 示例：

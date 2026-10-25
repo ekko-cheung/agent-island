@@ -7,6 +7,10 @@ final class SessionStore {
     private(set) var sessions: [Session] = []
     var selectedID: String?
     var autoSwitchOnWaiting = true
+    private(set) var prompts: [PermissionPrompt] = []
+
+    /// Pending prompt belonging to the session currently on display.
+    var currentPrompt: PermissionPrompt? { prompts.first { $0.sessionID == current?.id } }
 
     var current: Session? {
         sessions.first { $0.id == selectedID } ?? sessions.first
@@ -64,5 +68,48 @@ final class SessionStore {
         sessions.map { SessionDTO(session_id: $0.id, agent: $0.agent, title: $0.title, state: $0.state.rawValue,
                                   message: $0.message, cwd: $0.cwd, pid: $0.pid,
                                   updated_at: $0.updatedAt.timeIntervalSince1970) }
+    }
+
+    // MARK: Prompts
+
+    func addPrompt(_ p: PermissionPrompt, cwd: String?, title: String?) {
+        apply(IncomingEvent(agent: p.agent, session_id: p.sessionID, title: title, state: .waiting,
+                            message: p.summary, cwd: cwd, pid: nil))
+        prompts.append(p)
+        selectedID = p.sessionID  // a blocked agent always takes the display
+    }
+
+    /// The agent side went away (answered in terminal, timeout, killed): forget the prompt without responding.
+    func dropPrompt(_ id: String) {
+        guard let i = prompts.firstIndex(where: { $0.id == id }) else { return }
+        let p = prompts.remove(at: i)
+        finish(p)
+    }
+
+    func resolve(_ id: String, _ decision: PromptDecision) {
+        guard let i = prompts.firstIndex(where: { $0.id == id }) else { return }
+        let p = prompts.remove(at: i)
+        p.respond(decision)
+        finish(p)
+    }
+
+    /// Answer the current question of a question prompt; sends the decision after the last one.
+    func answer(_ id: String, _ label: String) {
+        guard let i = prompts.firstIndex(where: { $0.id == id }), let q = prompts[i].currentQuestion else { return }
+        prompts[i].answers[q.question] = label
+        prompts[i].step += 1
+        if prompts[i].currentQuestion == nil {
+            var input = prompts[i].input
+            input["answers"] = prompts[i].answers
+            resolve(id, .allowUpdating(input))
+        }
+    }
+
+    private func finish(_ p: PermissionPrompt) {
+        if let j = sessions.firstIndex(where: { $0.id == p.sessionID }), sessions[j].state == .waiting {
+            sessions[j].state = .running
+            sessions[j].message = ""
+        }
+        if let next = prompts.first { selectedID = next.sessionID }
     }
 }

@@ -85,7 +85,9 @@ struct NotchView: View {
     @ViewBuilder private var expanded: some View {
         VStack(alignment: .leading, spacing: 10) {
             Spacer().frame(height: ui.geometry.notchHeight)
-            if let s = store.current {
+            if let s = store.current, let p = store.currentPrompt {
+                promptView(p, s)
+            } else if let s = store.current {
                 HStack(spacing: 8) {
                     AgentBadge(agent: s.agent, state: s.state, size: 18)
                     Text(s.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
@@ -120,6 +122,55 @@ struct NotchView: View {
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 22).padding(.bottom, 14)
+    }
+}
+
+extension NotchView {
+    @ViewBuilder func promptView(_ p: PermissionPrompt, _ s: Session) -> some View {
+        HStack(spacing: 8) {
+            AgentBadge(agent: s.agent, state: s.state, size: 18)
+            Text(s.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+            Spacer()
+            Text(p.isQuestion ? "Question" : "Permission")
+                .font(.system(size: 11, weight: .medium)).foregroundStyle(.orange)
+        }
+        if let q = p.currentQuestion {
+            Text(q.question).font(.system(size: 12)).foregroundStyle(.white.opacity(0.85)).lineLimit(3)
+            Spacer(minLength: 0)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(q.options, id: \.self) { opt in
+                        promptButton(opt, prominent: false) { store.answer(p.id, opt) }
+                    }
+                }
+            }
+        } else {
+            (Text(p.tool).fontWeight(.semibold) + Text("  ") + Text(p.summary).font(.system(size: 11, design: .monospaced)))
+                .font(.system(size: 12)).foregroundStyle(.white.opacity(0.85)).lineLimit(4)
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                promptButton("拒绝", prominent: false) { store.resolve(p.id, .deny) }
+                promptButton("允许", prominent: true) { store.resolve(p.id, .allow) }
+            }
+        }
+        HStack {
+            if store.prompts.count > 1 {
+                Text("还有 \(store.prompts.count - 1) 个待处理").font(.system(size: 10)).foregroundStyle(.white.opacity(0.4))
+            }
+            Spacer()
+            Button("在终端处理") { store.resolve(p.id, .ask) }
+                .buttonStyle(.plain).font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
+        }
+    }
+
+    func promptButton(_ title: String, prominent: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                .padding(.horizontal, 14).padding(.vertical, 5)
+                .background(Capsule().fill(prominent ? Color.green.opacity(0.85) : .white.opacity(0.16)))
+                .foregroundStyle(prominent ? .black : .white)
+        }
+        .buttonStyle(.plain)
     }
 }
 
