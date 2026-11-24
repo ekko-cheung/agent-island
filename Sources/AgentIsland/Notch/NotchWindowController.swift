@@ -41,7 +41,7 @@ final class NotchWindowController {
             MainActor.assumeIsolated { self?.reposition() }
         }
         reposition()
-        panel.orderFrontRegardless()
+        if !store.sessions.isEmpty { panel.orderFrontRegardless() }
         startTracking()
     }
 
@@ -83,7 +83,7 @@ final class NotchWindowController {
         collapseTask = Task {
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
-            if hovering && !store.sessions.isEmpty || store.currentPrompt != nil { collapsing = false; return }
+            if hovering || store.currentPrompt != nil { collapsing = false; return }
             ui.expanded = false
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
@@ -92,22 +92,33 @@ final class NotchWindowController {
         }
     }
 
-    /// Keeps the collapsed panel width in sync with whether any sessions exist.
+    /// Shows the panel while there are sessions and prunes sessions whose agents exited.
     private func startTracking() {
+        var wasEmpty = store.sessions.isEmpty
         Task { @MainActor in
-            var last = store.sessions.isEmpty
             var tick = 0
             while true {
                 try? await Task.sleep(for: .milliseconds(150))
                 tick += 1
                 if tick % 13 == 0 { store.prune() }
-                if store.sessions.isEmpty != last {
-                    last = store.sessions.isEmpty
-                    if !ui.expanded { applyFrame() }
+                let isEmpty = store.sessions.isEmpty
+                if isEmpty != wasEmpty {
+                    wasEmpty = isEmpty
+                    if isEmpty {
+                        collapseTask?.cancel()
+                        collapsing = false
+                        hovering = false
+                        ui.expanded = false
+                        panel.orderOut(nil)
+                    } else {
+                        applyFrame()
+                        panel.orderFrontRegardless()
+                    }
                 }
+                guard !isEmpty else { continue }
                 if store.currentPrompt != nil {
                     if !ui.expanded { expand() }  // a blocked agent needs an answer: open by itself
-                } else if ui.expanded && (store.sessions.isEmpty || !hovering) {
+                } else if ui.expanded && !hovering {
                     scheduleCollapse()
                 }
             }

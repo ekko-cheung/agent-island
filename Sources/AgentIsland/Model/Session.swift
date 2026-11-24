@@ -12,6 +12,7 @@ struct Session: Identifiable, Equatable {
     var message: String
     var cwd: String?
     var pid: Int32?
+    var sharedBackend: Bool
     var startedAt: Date
     var updatedAt: Date
 }
@@ -24,6 +25,7 @@ struct IncomingEvent: Codable {
     var message: String?
     var cwd: String?
     var pid: Int32?
+    var shared_backend: Bool? = nil
 }
 
 struct SessionDTO: Codable {

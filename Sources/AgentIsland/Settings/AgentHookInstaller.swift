@@ -157,7 +157,7 @@ enum AgentHookInstaller {
         except Exception:
             return "47800"
 
-    def agent_pid():
+    def agent_process():
         # Nearest ancestor that is the agent itself, so the island can drop the session when it dies
         # even if the SessionEnd hook never gets to run (e.g. /exit kills hooks quickly).
         import subprocess
@@ -167,13 +167,20 @@ enum AgentHookInstaller {
                 ppid, comm = subprocess.check_output(["/bin/ps", "-o", "ppid=,comm=", "-p", str(pid)],
                                                      text=True, timeout=1).strip().split(None, 1)
             except Exception:
-                return None
+                break
             if agent in os.path.basename(comm).lower():
-                return pid
+                if agent != "codex":
+                    return {"pid": pid}
+                try:
+                    args = subprocess.check_output(["/bin/ps", "-ww", "-o", "args=", "-p", str(pid)],
+                                                   text=True, timeout=1).split()
+                except Exception:
+                    return {"pid": pid}
+                return {"pid": pid, "shared_backend": args[1:2] == ["app-server"] and "--managed-daemon" in args[2:]}
             pid = int(ppid)
             if pid <= 1:
                 break
-        return None
+        return {}
 
     def post(path, body, timeout):
         req = urllib.request.Request("http://127.0.0.1:%s%s" % (port(), path),
@@ -193,12 +200,12 @@ enum AgentHookInstaller {
     ti = d.get("tool_input") or {}
     target = ti.get("file_path") or ti.get("command") or ti.get("pattern") or ti.get("url") or ""
     title = os.path.basename(cwd) or agent
-    pid = agent_pid()
+    process = {} if ev == "SessionEnd" else agent_process()
 
     try:
         if ask:
             res = post("/v1/permissions", {"agent": agent, "session_id": sid, "cwd": cwd, "title": title,
-                                           "tool_name": tool, "tool_input": ti, "pid": pid}, 115)
+                                           "tool_name": tool, "tool_input": ti, **process}, 115)
             dec = res.get("decision")
             if dec == "allow":
                 out = {"behavior": "allow"}
@@ -221,7 +228,7 @@ enum AgentHookInstaller {
             }.get(ev, (None, None))
             if state:
                 post("/v1/events", {"agent": agent, "session_id": sid, "title": title, "cwd": cwd,
-                                    "state": state, "message": msg, "pid": pid}, 1)
+                                    "state": state, "message": msg, **process}, 1)
     except Exception:
         pass
     sys.exit(0)

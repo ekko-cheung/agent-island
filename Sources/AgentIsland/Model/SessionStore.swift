@@ -20,9 +20,12 @@ final class SessionStore {
         return i
     }
 
-    func apply(_ e: IncomingEvent) {
+    @discardableResult
+    func apply(_ e: IncomingEvent) -> Bool {
         let now = Date()
-        if e.state == .ended { remove(e.session_id); return }
+        if e.state == .ended { remove(e.session_id); return true }
+        let pid = e.pid.flatMap { $0 > 0 ? $0 : nil }
+        guard !processExited(pid) else { return false }
         if let i = sessions.firstIndex(where: { $0.id == e.session_id }) {
             var s = sessions[i]
             s.state = e.state
@@ -30,22 +33,28 @@ final class SessionStore {
             if let t = e.title, !t.isEmpty { s.title = t }
             if let a = e.agent { s.agent = a }
             s.cwd = e.cwd ?? s.cwd
-            s.pid = e.pid ?? s.pid
+            s.pid = pid ?? s.pid
+            s.sharedBackend = e.shared_backend ?? s.sharedBackend
             s.updatedAt = now
             sessions[i] = s
         } else {
             let title = e.title ?? e.cwd.map { ($0 as NSString).lastPathComponent } ?? e.session_id
             sessions.append(Session(id: e.session_id, agent: e.agent ?? "agent", title: title,
-                                    state: e.state, message: e.message ?? "", cwd: e.cwd, pid: e.pid,
+                                    state: e.state, message: e.message ?? "", cwd: e.cwd, pid: pid,
+                                    sharedBackend: e.shared_backend ?? false,
                                     startedAt: now, updatedAt: now))
             if selectedID == nil { selectedID = e.session_id }
         }
         if e.state == .waiting && autoSwitchOnWaiting { selectedID = e.session_id }
+        return true
     }
 
     func remove(_ id: String) {
         sessions.removeAll { $0.id == id }
-        if selectedID == id { selectedID = sessions.first?.id }
+        let removedPrompts = prompts.filter { $0.sessionID == id }
+        prompts.removeAll { $0.sessionID == id }
+        if selectedID == id { selectedID = prompts.first?.sessionID ?? sessions.first?.id }
+        for prompt in removedPrompts { prompt.respond(.ask) }
     }
 
     func select(_ id: String) { selectedID = id }
@@ -59,9 +68,18 @@ final class SessionStore {
     func prune() {
         let now = Date()
         for s in sessions {
-            let dead = s.pid.map { kill($0, 0) != 0 && errno == ESRCH } ?? false
-            if dead || now.timeIntervalSince(s.updatedAt) > 43200 { remove(s.id) }
+            let age = now.timeIntervalSince(s.updatedAt)
+            // A shared Codex backend can keep an inactive thread loaded after its terminal closes.
+            let inactive = s.state == .idle || s.state == .done
+            if processExited(s.pid) || age > 43200 || (s.sharedBackend && inactive && age > 5) {
+                remove(s.id)
+            }
         }
+    }
+
+    private func processExited(_ pid: Int32?) -> Bool {
+        guard let pid, pid > 0 else { return false }
+        return kill(pid, 0) != 0 && errno == ESRCH
     }
 
     func snapshot() -> [SessionDTO] {
@@ -72,9 +90,10 @@ final class SessionStore {
 
     // MARK: Prompts
 
-    func addPrompt(_ p: PermissionPrompt, cwd: String?, title: String?, pid: Int32?) {
-        apply(IncomingEvent(agent: p.agent, session_id: p.sessionID, title: title, state: .waiting,
-                            message: p.summary, cwd: cwd, pid: pid))
+    func addPrompt(_ p: PermissionPrompt, cwd: String?, title: String?, pid: Int32?, sharedBackend: Bool?) {
+        let event = IncomingEvent(agent: p.agent, session_id: p.sessionID, title: title, state: .waiting,
+                                  message: p.summary, cwd: cwd, pid: pid, shared_backend: sharedBackend)
+        guard apply(event) else { p.respond(.ask); return }
         prompts.append(p)
         selectedID = p.sessionID  // a blocked agent always takes the display
     }

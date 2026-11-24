@@ -75,8 +75,10 @@ final class EventServer: @unchecked Sendable {
             guard let ev = try? JSONDecoder().decode(IncomingEvent.self, from: req.body) else {
                 respond(conn, 400, Data("{\"error\":\"invalid event\"}".utf8)); return
             }
-            Task { @MainActor in self.store.apply(ev) }
-            respond(conn, 200, Data("{\"ok\":true}".utf8))
+            Task { @MainActor in
+                self.store.apply(ev)
+                self.respond(conn, 200, Data("{\"ok\":true}".utf8))
+            }
         case ("POST", "/v1/permissions"):
             handlePermission(req, conn)
         case ("DELETE", let p) where p.hasPrefix("/v1/sessions/"):
@@ -126,8 +128,11 @@ final class EventServer: @unchecked Sendable {
                                       questions: questions, respond: reply)
         let cwd = obj["cwd"] as? String
         let title = (obj["title"] as? String) ?? cwd.map { ($0 as NSString).lastPathComponent }
-        let pid = (obj["pid"] as? Int).map { Int32($0) }
-        Task { @MainActor in self.store.addPrompt(prompt, cwd: cwd, title: title, pid: pid) }
+        let pid = (obj["pid"] as? Int).flatMap { Int32(exactly: $0) }
+        let sharedBackend = obj["shared_backend"] as? Bool
+        Task { @MainActor in
+            self.store.addPrompt(prompt, cwd: cwd, title: title, pid: pid, sharedBackend: sharedBackend)
+        }
 
         // Agent gave up (user answered in the terminal, hook killed): remove the prompt from the island.
         let gone: @Sendable () -> Void = { [weak self] in Task { @MainActor in self?.store.dropPrompt(id) } }
