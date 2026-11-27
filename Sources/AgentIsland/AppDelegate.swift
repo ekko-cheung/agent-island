@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ n: Notification) {
         AgentHookInstaller.refreshScriptIfPresent()
+        do { try AgentHookInstaller.migrateCodexSessionEndTimeout() }
+        catch { NSLog("AgentIsland: cannot update the Codex SessionEnd timeout: \(error)") }
         store.autoSwitchOnWaiting = AppSettings.autoSwitchOnWaiting
         notch = NotchWindowController(store: store)
         let s = EventServer(store: store)

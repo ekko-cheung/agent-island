@@ -28,14 +28,17 @@ enum AgentHookInstaller {
             if event == "PermissionRequest" { return base + " \(name) ask" }
             return base + agent
         }
-        func timeout(for event: String) -> Int { event == "PermissionRequest" ? 120 : 5 }
+        func timeout(for event: String) -> Int {
+            if self == .codex && event == "SessionEnd" { return 3 }
+            return event == "PermissionRequest" ? 120 : 5
+        }
         var configHint: String { self == .claude ? "~/.claude/settings.json" : "~/.codex/hooks.json" }
     }
 
     static let scriptName = "claude-hook.sh"
     static var scriptURL: URL { AppSettings.supportDir.appendingPathComponent(scriptName) }
 
-    /// Keep an already-installed script in sync with this app version (hook configs need no change).
+    /// Keep an already-installed script in sync with this app version.
     static func refreshScriptIfPresent() {
         guard FileManager.default.fileExists(atPath: scriptURL.path) else { return }
         try? script.write(to: scriptURL, atomically: true, encoding: .utf8)
@@ -77,6 +80,34 @@ enum AgentHookInstaller {
         }
     }
 
+    static func migrateCodexSessionEndTimeout() throws {
+        var config = try load(.codex)
+        guard var hooks = config["hooks"] as? [String: Any], clampCodexSessionEndTimeout(in: &hooks) else { return }
+        config["hooks"] = hooks
+        try save(config, .codex)
+    }
+
+    @discardableResult
+    private static func clampCodexSessionEndTimeout(in hooks: inout [String: Any]) -> Bool {
+        let event = "SessionEnd"
+        let command = Target.codex.command(for: event)
+        let limit = Target.codex.timeout(for: event)
+        guard var groups = hooks[event] as? [[String: Any]] else { return false }
+
+        var changed = false
+        for index in groups.indices {
+            guard var handlers = groups[index]["hooks"] as? [[String: Any]] else { continue }
+            for handler in handlers.indices where handlers[handler]["command"] as? String == command {
+                guard let timeout = handlers[handler]["timeout"] as? Int, timeout > limit else { continue }
+                handlers[handler]["timeout"] = limit
+                groups[index]["hooks"] = handlers
+                changed = true
+            }
+        }
+        if changed { hooks[event] = groups }
+        return changed
+    }
+
     static func install(_ t: Target) throws {
         try FileManager.default.createDirectory(at: AppSettings.supportDir, withIntermediateDirectories: true)
         try script.write(to: scriptURL, atomically: true, encoding: .utf8)
@@ -96,6 +127,7 @@ enum AgentHookInstaller {
             }
             hooks[ev] = groups
         }
+        if t == .codex { clampCodexSessionEndTimeout(in: &hooks) }
         s["hooks"] = hooks
         try save(s, t)
     }
