@@ -1,7 +1,7 @@
 import Foundation
 
 enum AgentState: String, Codable {
-    case running, waiting, idle, done, error, ended
+    case running, waiting, question, idle, done, error, ended
 }
 
 struct Session: Identifiable, Equatable {
@@ -13,6 +13,7 @@ struct Session: Identifiable, Equatable {
     var cwd: String?
     var pid: Int32?
     var sharedBackend: Bool
+    var questionToolID: String? = nil
     var startedAt: Date
     var updatedAt: Date
 }
@@ -26,6 +27,7 @@ struct IncomingEvent: Codable {
     var cwd: String?
     var pid: Int32?
     var shared_backend: Bool? = nil
+    var tool_use_id: String? = nil
 }
 
 struct SessionDTO: Codable {

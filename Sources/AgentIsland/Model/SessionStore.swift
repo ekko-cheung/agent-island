@@ -28,7 +28,11 @@ final class SessionStore {
         guard !processExited(pid) else { return false }
         if let i = sessions.firstIndex(where: { $0.id == e.session_id }) {
             var s = sessions[i]
+            // Progress from a concurrent tool must not replace a question that's still pending.
+            if let questionToolID = s.questionToolID, let toolID = e.tool_use_id,
+               e.state == .running && toolID != questionToolID { return true }
             s.state = e.state
+            s.questionToolID = e.state == .question ? e.tool_use_id : nil
             if let m = e.message { s.message = m }
             if let t = e.title, !t.isEmpty { s.title = t }
             if let a = e.agent { s.agent = a }
@@ -42,10 +46,11 @@ final class SessionStore {
             sessions.append(Session(id: e.session_id, agent: e.agent ?? "agent", title: title,
                                     state: e.state, message: e.message ?? "", cwd: e.cwd, pid: pid,
                                     sharedBackend: e.shared_backend ?? false,
+                                    questionToolID: e.state == .question ? e.tool_use_id : nil,
                                     startedAt: now, updatedAt: now))
             if selectedID == nil { selectedID = e.session_id }
         }
-        if e.state == .waiting && autoSwitchOnWaiting { selectedID = e.session_id }
+        if autoSwitchOnWaiting && (e.state == .waiting || e.state == .question) { selectedID = e.session_id }
         return true
     }
 

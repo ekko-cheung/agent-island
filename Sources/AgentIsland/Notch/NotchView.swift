@@ -4,7 +4,7 @@ extension AgentState {
     var color: Color {
         switch self {
         case .running: return .green
-        case .waiting: return .orange
+        case .waiting, .question: return .orange
         case .idle: return .gray
         case .done: return .blue
         case .error: return .red
@@ -15,6 +15,7 @@ extension AgentState {
         switch self {
         case .running: return "Running"
         case .waiting: return "Needs you"
+        case .question: return "Question"
         case .idle: return "Idle"
         case .done: return "Done"
         case .error: return "Error"
@@ -72,7 +73,7 @@ struct NotchView: View {
                 AgentBadge(agent: s.agent, state: s.state)
                     .frame(width: side, alignment: .center)
                 Spacer(minLength: 0).frame(width: ui.geometry.notchWidth)
-                Text(store.sessions.count > 1 ? "\(store.currentIndex + 1)/\(store.sessions.count)" : s.state.label)
+                Text(store.sessions.count > 1 && s.state != .question ? "\(store.currentIndex + 1)/\(store.sessions.count)" : s.state.label)
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(.white.opacity(0.8))
                     .lineLimit(1).minimumScaleFactor(0.7)
@@ -96,7 +97,11 @@ struct NotchView: View {
                     Text(s.state.label).font(.system(size: 11, weight: .medium)).foregroundStyle(s.state.color)
                 }
                 Text(s.message.isEmpty ? " " : s.message)
-                    .font(.system(size: 12)).foregroundStyle(.white.opacity(0.7)).lineLimit(2)
+                    .font(.system(size: 12)).foregroundStyle(.white.opacity(0.7)).lineLimit(s.state == .question ? 4 : 2)
+                if s.state == .question {
+                    Text("Answer in Codex")
+                        .font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                }
                 Spacer(minLength: 0)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {

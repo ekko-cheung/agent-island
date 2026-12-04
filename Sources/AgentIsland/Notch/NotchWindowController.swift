@@ -64,6 +64,12 @@ final class NotchWindowController {
     private var hovering = false
     private var collapsing = false
 
+    private var shouldOpenForPrompt: Bool {
+        if store.currentPrompt != nil { return true }
+        guard store.autoSwitchOnWaiting, let session = store.current, session.state == .question else { return false }
+        return Date().timeIntervalSince(session.updatedAt) < 8
+    }
+
     private func setExpanded(_ v: Bool) {
         hovering = v
         v ? expand() : scheduleCollapse()
@@ -83,7 +89,7 @@ final class NotchWindowController {
         collapseTask = Task {
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
-            if hovering || store.currentPrompt != nil { collapsing = false; return }
+            if hovering || shouldOpenForPrompt { collapsing = false; return }
             ui.expanded = false
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
@@ -116,8 +122,8 @@ final class NotchWindowController {
                     }
                 }
                 guard !isEmpty else { continue }
-                if store.currentPrompt != nil {
-                    if !ui.expanded { expand() }  // a blocked agent needs an answer: open by itself
+                if shouldOpenForPrompt {
+                    if !ui.expanded { expand() }
                 } else if ui.expanded && !hovering {
                     scheduleCollapse()
                 }

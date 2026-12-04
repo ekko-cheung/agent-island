@@ -229,7 +229,9 @@ enum AgentHookInstaller {
     cwd = d.get("cwd", "")
     sid = d.get("session_id", "")
     tool = d.get("tool_name", "")
-    ti = d.get("tool_input") or {}
+    ti = d.get("tool_input")
+    if not isinstance(ti, dict):
+        ti = {}
     target = ti.get("file_path") or ti.get("command") or ti.get("pattern") or ti.get("url") or ""
     title = os.path.basename(cwd) or agent
     process = {} if ev == "SessionEnd" else agent_process()
@@ -258,9 +260,18 @@ enum AgentHookInstaller {
                 "Stop": ("done", "Finished"),
                 "SessionEnd": ("ended", ""),
             }.get(ev, (None, None))
+            if agent == "codex" and ev == "PreToolUse" and tool == "request_user_input":
+                questions = ti.get("questions")
+                if isinstance(questions, list):
+                    for question in questions:
+                        text = question.get("question") if isinstance(question, dict) else None
+                        if isinstance(text, str) and text.strip():
+                            state, msg = "question", text.strip()[:500]
+                            break
             if state:
                 post("/v1/events", {"agent": agent, "session_id": sid, "title": title, "cwd": cwd,
-                                    "state": state, "message": msg, **process}, 1)
+                                    "state": state, "message": msg, "tool_use_id": d.get("tool_use_id"),
+                                    **process}, 1)
     except Exception:
         pass
     sys.exit(0)
